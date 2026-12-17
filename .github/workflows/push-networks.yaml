@@ -75,15 +75,20 @@ jobs:
           overwrite: true
           include-hidden-files: true
 
-  run-dry-run: # Dry run will run on PRs by default
+  run-dry-run:
     runs-on: ubuntu-latest
     needs: build
     name: Dry-run external-network-pusher and simulate results
     steps:
+      # PRs validate provider data without GCS credentials so Dependabot can
+      # run the same check. Scheduled and manual runs also check the production
+      # bucket, which requires GCP authentication.
       - uses: 'google-github-actions/auth@v3'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         with:
           credentials_json: '${{ secrets.GCP_NETWORKS_UPLOADER_SA }}'
       - name: 'Set up Cloud SDK'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: 'google-github-actions/setup-gcloud@v3'
 
       - name: Download executable
@@ -95,7 +100,12 @@ jobs:
         run:  chmod +x linux/network-crawler
       
       - name: Dry run external-network-pusher
-        run:  linux/network-crawler --dry-run --bucket-name definitions.stackrox.io
+        if: github.event_name == 'pull_request'
+        run: linux/network-crawler --dry-run
+
+      - name: Dry run external-network-pusher with bucket check
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: linux/network-crawler --dry-run --bucket-name definitions.stackrox.io
 
   run-and-upload:
     name: Run external-network-pusher and upload results
